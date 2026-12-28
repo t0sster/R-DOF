@@ -1,12 +1,13 @@
-# R-DOF - Robust Optical Odometry with Dynamic Objects Filtering
+# R-DOF $-$ Robust Optical Odometry with Dynamic Objects Filtering
 
 
 ITMO master's "Machine Learning in Robotics" course project
 
-| Student   | ISU       |
-|   :---:   |   :---:   |
-| Petrekeev | 505881    |
-| Kovylin   | 506696    |
+| Student   | ISU       |       | Git         |
+|   :---    |   :---:   |  ---  | ---:        |
+| Petrekeev | 505881    |       | t0sster     |
+| Kovylin   | 506696    |       | etrnlcoma   |
+
 
 
 ## 
