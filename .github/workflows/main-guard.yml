@@ -1,0 +1,49 @@
+name: Guard main
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Verify filtered dev
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a publication branch from this repository
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if [[ "$HEAD_REPO" != "$GITHUB_REPOSITORY" || "$PR_AUTHOR" != 'github-actions[bot]' ||
+                ! "$GITHUB_HEAD_REF" =~ ^publish/[0-9a-f]{40}/[0-9]+-[0-9]+$ ]]; then
+            echo "::error::Use Actions → Publish dev to main → Run workflow (main)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check ancestry and every file against the filtered dev snapshot
+        env:
+          CANDIDATE: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          dev=${GITHUB_HEAD_REF#publish/}
+          dev=${dev%%/*}
+          git merge-base --is-ancestor "$dev" origin/dev
+          if [[ "$(git show -s --format=%P "$CANDIDATE")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::The publication must contain one commit based on main."
+            exit 1
+          fi
+          expected=$(bash .github/scripts/publish-tree.sh "$dev")
+          if [[ "$(git rev-parse "$CANDIDATE^{tree}")" != "$expected" ]]; then
+            echo "::error::Files differ from filtered dev. Only the root README.md is allowed among Markdown files."
+            exit 1
+          fi

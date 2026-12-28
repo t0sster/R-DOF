@@ -1,0 +1,57 @@
+name: Publish dev to main
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: publish-dev-to-main
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a run from main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Select main in Run workflow. The source is always dev."
+            exit 1
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+
+      - name: Create a filtered pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          base=$(git rev-parse origin/main)
+          dev=$(git rev-parse origin/dev)
+          tree=$(bash .github/scripts/publish-tree.sh "$dev")
+          if [[ "$tree" == "$(git rev-parse "$base^{tree}")" ]]; then
+            echo "No changes to publish from dev." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          prefix="publish/$dev/"
+          branch="$prefix$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          existing=$(gh pr list --base main --json headRefName,url |
+            jq -r --arg prefix "$prefix" 'map(select(.headRefName | startswith($prefix)))[0].url // empty')
+          if [[ -n "$existing" ]]; then
+            echo "$existing" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Only main is a parent. No commit from dev enters main's history.
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          title="publish:обновление main из dev (${dev:0:8})"
+          commit=$(git commit-tree "$tree" -p "$base" -m "$title")
+          git push origin "$commit:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "$title" \
+            --body "Снимок dev в коммите $dev. Из Markdown включён только корневой README.md. Проверьте изменения и удаления перед слиянием." |
+            tee -a "$GITHUB_STEP_SUMMARY"
